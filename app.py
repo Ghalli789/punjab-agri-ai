@@ -16,6 +16,36 @@ def get_secret(key_name):
         pass
     return os.getenv(key_name, "").strip()
 
+@st.cache_resource
+def get_ai_client():
+    return genai.Client(api_key=get_secret("GEMINI_API_KEY"))
+
+@st.cache_data(ttl=600)
+def fetch_live_weather(search_query):
+    geo_url = "".join(["https://", "geocoding-api.", "open-meteo.com", "/v1/search"])
+    geo_res = requests.get(geo_url, params={"name": search_query, "count": 5, "language": "en", "format": "json"}, timeout=5).json()
+    if not geo_res.get("results"):
+        return None
+    results = geo_res["results"]
+    loc = next((r for r in results if r.get("country_code") == "IN"), results[0])
+    w_url = "".join(["https://", "api.", "open-meteo.com", "/v1/forecast"])
+    w_params = {
+        "latitude": loc["latitude"],
+        "longitude": loc["longitude"],
+        "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation",
+        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "timezone": "auto",
+        "forecast_days": 5
+    }
+    w_res = requests.get(w_url, params=w_params, timeout=5).json()
+    return loc, w_res
+
+@st.cache_data(ttl=1800)
+def ask_gemini_cached(prompt_text):
+    client = get_ai_client()
+    res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt_text)
+    return res.text
+
 st.set_page_config(page_title="ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਤੇ ਮੌਸਮ AI", page_icon="🌾", layout="wide")
 st.title("🌾 ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ, ਲਾਈਵ ਮੌਸਮ, ਮੰਡੀ ਭਾਅ ਅਤੇ AI ਡਾਕਟਰ")
 
@@ -38,21 +68,11 @@ tab1, tab2, tab3, tab4 = st.tabs([
 ])
 
 with tab1:
-    st.subheader("🌦️ ਕਿਸੇ ਵੀ ਪਿੰਡ, ਸ਼ਹਿਰ ਜਾਂ ਪਿੰਨ ਕੋਡ ਦਾ ਸਿੱਧਾ ਲਾਈਵ ਮੌਸਮ")
-    
+    st.subheader("🌦️ ਕਿਸੇ ਵੀ ਪਿੰਡ, ਸ਼ਹਿਰ ਜਾਂ ਪਿੰਨ ਕੋਡ ਦਾ ਸਿੱਧਾ ਤੇਜ਼ ਮੌਸਮ")
     col_s1, col_s2 = st.columns([2, 1])
-    with col_s1:
-        typed_location = st.text_input(
-            "🔍 ਇੱਥੇ ਕਿਸੇ ਵੀ ਪਿੰਡ, ਸ਼ਹਿਰ ਜਾਂ ਪਿੰਨ ਕੋਡ (Pin Code) ਦਾ ਨਾਮ ਲਿਖੋ:",
-            placeholder="ਜਿਵੇਂ: Raikot, Jagraon, Samrala, Dhuri, 141001..."
-        )
-    with col_s2:
-        quick_district = st.selectbox(
-            "ਜਾਂ ਜ਼ਿਲ੍ਹਾ ਚੁਣੋ (ਜੇ ਉੱਪਰ ਖਾਲੀ ਹੈ):",
-            ["-- ਕੋਈ ਨਹੀਂ --"] + PUNJAB_DISTRICTS
-        )
+    typed_location = col_s1.text_input("🔍 ਪਿੰਡ, ਸ਼ਹਿਰ ਜਾਂ ਪਿੰਨ ਕੋਡ ਲਿਖੋ:", placeholder="ਜਿਵੇਂ: Raikot, Jagraon, Samrala, 141001...")
+    quick_district = col_s2.selectbox("ਜਾਂ ਜ਼ਿਲ੍ਹਾ ਚੁਣੋ:", ["-- ਕੋਈ ਨਹੀਂ --"] + PUNJAB_DISTRICTS)
 
-    # ਜੇ ਯੂਜ਼ਰ ਨੇ ਖੁਦ ਟਾਈਪ ਕੀਤਾ ਹੈ ਤਾਂ ਉਸ ਨੂੰ ਪਹਿਲ ਦਿਓ, ਨਹੀਂ ਤਾਂ ਚੁਣੇ ਹੋਏ ਜ਼ਿਲ੍ਹੇ ਨੂੰ ਲਓ
     if typed_location.strip():
         search_query = typed_location.strip()
     elif quick_district != "-- ਕੋਈ ਨਹੀਂ --":
@@ -61,40 +81,12 @@ with tab1:
         search_query = "Ludhiana"
 
     try:
-        geo_url = "".join(["https://", "geocoding-api.", "open-meteo.com", "/v1/search"])
-        geo_params = {"name": search_query, "count": 10, "language": "en", "format": "json"}
-        geo_res = requests.get(geo_url, params=geo_params, timeout=10).json()
-
-        if geo_res.get("results"):
-            results = geo_res["results"]
-            # ਜੇ ਇੱਕ ਤੋਂ ਵੱਧ ਪਿੰਡ/ਸ਼ਹਿਰ ਮਿਲਣ ਤਾਂ ਯੂਜ਼ਰ ਨੂੰ ਸਹੀ ਚੁਣਨ ਦੀ ਸਹੂਲਤ ਦਿਓ
-            place_options = {}
-            for r in results:
-                label = f"{r['name']} — {r.get('admin2', '')}, {r.get('admin1', '')} ({r.get('country', '')})"
-                place_options[label] = r
-
-            if len(place_options) > 1:
-                selected_label = st.selectbox("📍 ਮਿਲਦੇ-ਜੁਲਦੇ ਸਥਾਨਾਂ ਵਿੱਚੋਂ ਆਪਣਾ ਸਹੀ ਪਿੰਡ/ਸ਼ਹਿਰ ਚੁਣੋ:", list(place_options.keys()))
-                loc = place_options[selected_label]
-            else:
-                loc = results[0]
-
-            lat, lon = loc["latitude"], loc["longitude"]
-            full_place = f"{loc['name']}, {loc.get('admin1', '')}, {loc.get('country', '')}"
-
-            w_url = "".join(["https://", "api.", "open-meteo.com", "/v1/forecast"])
-            w_params = {
-                "latitude": lat,
-                "longitude": lon,
-                "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation",
-                "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
-                "timezone": "auto",
-                "forecast_days": 5
-            }
-            w_res = requests.get(w_url, params=w_params, timeout=10).json()
+        data = fetch_live_weather(search_query)
+        if data:
+            loc, w_res = data
             curr, daily = w_res["current"], w_res["daily"]
-
-            st.success(f"🌐 ਲਾਈਵ ਇੰਟਰਨੈੱਟ ਮੌਸਮ: **{full_place}**")
+            full_place = f"{loc['name']}, {loc.get('admin1', '')}, {loc.get('country', '')}"
+            st.success(f"⚡ ਲਾਈਵ ਮੌਸਮ: **{full_place}**")
             c1, c2, c3, c4 = st.columns(4)
             c1.metric("🌡️ ਤਾਪਮਾਨ", f"{curr['temperature_2m']} °C")
             c2.metric("💧 ਨਮੀ", f"{curr['relative_humidity_2m']} %")
@@ -111,9 +103,9 @@ with tab1:
                 })
             st.table(f_list)
         else:
-            st.warning(f"⚠️ '{search_query}' ਨਾਮ ਦਾ ਸਥਾਨ ਨਹੀਂ ਮਿਲਿਆ। ਕਿਰਪਾ ਕਰਕੇ ਸਹੀ ਅੰਗਰੇਜ਼ੀ ਸਪੈਲਿੰਗ ਜਾਂ ਪਿੰਨ ਕੋਡ (Pin Code) ਲਿਖ ਕੇ ਦੇਖੋ।")
+            st.warning(f"⚠️ '{search_query}' ਨਹੀਂ ਮਿਲਿਆ। ਸਹੀ ਸਪੈਲਿੰਗ ਜਾਂ ਪਿੰਨ ਕੋਡ ਲਿਖੋ।")
     except Exception as e:
-        st.error(f"ਇੰਟਰਨੈੱਟ ਤੋਂ ਮੌਸਮ ਲਿਆਉਣ ਵਿੱਚ ਐਰਰ: {e}")
+        st.error(f"ਐਰਰ: {e}")
 
 with tab2:
     st.subheader("🌿 ਫ਼ਸਲ ਦੇ ਪੱਤੇ ਦੀ ਫੋਟੋ ਤੋਂ ਬਿਮਾਰੀ ਪਛਾਣੋ")
@@ -124,7 +116,7 @@ with tab2:
         st.image(img, width=300)
         if st.button("🔬 ਜਾਂਚ ਕਰੋ"):
             try:
-                client = genai.Client(api_key=get_secret("GEMINI_API_KEY"))
+                client = get_ai_client()
                 prompt_img = f"ਤੁਸੀਂ ਖੇਤੀਬਾੜੀ ਵਿਗਿਆਨੀ ਹੋ। ਫੋਟੋ ਦੇਖ ਕੇ ਪੰਜਾਬੀ ਵਿੱਚ ਫ਼ਸਲ, ਬਿਮਾਰੀ ਅਤੇ ਇਲਾਜ ਦੱਸੋ। {extra_note}"
                 res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=[img, prompt_img])
                 st.info(res.text)
@@ -134,24 +126,19 @@ with tab2:
 with tab3:
     st.subheader("🏪 ਪੰਜਾਬ ਦੀਆਂ ਸਾਰੀਆਂ ਮੰਡੀਆਂ ਦੇ ਭਾਅ ਅਤੇ AI ਜਾਣਕਾਰੀ")
     col1, col2 = st.columns(2)
-    custom_mandi = col1.text_input("🔍 ਆਪਣੀ ਮੰਡੀ ਦਾ ਨਾਮ ਖੁਦ ਲਿਖੋ (ਜਿਵੇਂ Khanna, Jagraon, Doraha):", placeholder="ਖਾਲੀ ਛੱਡਣ 'ਤੇ ਹੇਠਾਂ ਚੁਣੀ ਮੰਡੀ ਵਰਤੀ ਜਾਵੇਗੀ")
+    custom_mandi = col1.text_input("🔍 ਮੰਡੀ ਦਾ ਨਾਮ ਖੁਦ ਲਿਖੋ:", placeholder="ਜਿਵੇਂ Khanna, Jagraon, Doraha")
     mandi_city = col1.selectbox("ਜਾਂ ਸੂਚੀ ਵਿੱਚੋਂ ਮੰਡੀ ਚੁਣੋ:", PUNJAB_DISTRICTS)
-    
     crop_name = col2.selectbox("ਫ਼ਸਲ ਚੁਣੋ:", [
         "ਕਣਕ (Wheat)", "ਝੋਨਾ / ਬਾਸਮਤੀ (Paddy/Basmati)", "ਸਰ੍ਹੋਂ (Mustard)",
         "ਨਰਮਾ / ਕਪਾਹ (Cotton)", "ਮੱਕੀ (Maize)", "ਆਲੂ (Potato)",
-        "ਪਿਆਜ਼ (Onion)", "ਟਮਾਟਰ (Tomato)", "ਗੋਭੀ (Cauliflower)",
-        "ਮਟਰ (Peas)", "ਗੰਨਾ (Sugarcane)", "ਮੂੰਗੀ / ਦਾਲਾਂ (Moong/Pulses)"
+        "ਪਿਆਜ਼ (Onion)", "ਟਮਾਟਰ (Tomato)", "ਗੰਨਾ (Sugarcane)", "ਮੂੰਗੀ / ਦਾਲਾਂ (Pulses)"
     ])
     final_mandi = custom_mandi.strip() if custom_mandi.strip() else mandi_city
 
     if st.button("📊 ਮੰਡੀ ਭਾਅ ਅਤੇ ਸਲਾਹ ਦੇਖੋ"):
         try:
-            client = genai.Client(api_key=get_secret("GEMINI_API_KEY"))
-            m_prompt = f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਮੰਡੀ ਵਿਸ਼ਲੇਸ਼ਕ ਹੋ। {final_mandi} ਮੰਡੀ ਵਿੱਚ {crop_name} ਦੇ ਮੌਜੂਦਾ MSP / ਅੰਦਾਜ਼ਨ ਮੰਡੀ ਭਾਅ (ਪ੍ਰਤੀ ਕੁਇੰਟਲ), ਮਾਰਕੀਟ ਰੁਝਾਨ, ਅਤੇ ਫ਼ਸਲ ਵੇਚਣ/ਸੰਭਾਲਣ ਬਾਰੇ ਆਮ ਪੰਜਾਬੀ ਵਿੱਚ ਜਾਣਕਾਰੀ ਦਿਓ।"
-            with st.spinner("ਜਾਣਕਾਰੀ ਲਿਆਈ ਜਾ ਰਹੀ ਹੈ..."):
-                m_res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=m_prompt)
-                st.info(m_res.text)
+            m_prompt = f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਮੰਡੀ ਵਿਸ਼ਲੇਸ਼ਕ ਹੋ। {final_mandi} ਮੰਡੀ ਵਿੱਚ {crop_name} ਦੇ ਮੌਜੂਦਾ MSP / ਅੰਦਾਜ਼ਨ ਮੰਡੀ ਭਾਅ (ਪ੍ਰਤੀ ਕੁਇੰਟਲ) ਅਤੇ ਮਾਰਕੀਟ ਰੁਝਾਨ ਬਾਰੇ ਆਮ ਪੰਜਾਬੀ ਵਿੱਚ ਜਾਣਕਾਰੀ ਦਿਓ।"
+            st.info(ask_gemini_cached(m_prompt))
         except Exception as e:
             st.error(f"ਐਰਰ: {e}")
 
@@ -161,7 +148,7 @@ with tab4:
     if audio_val is not None:
         if st.button("🔊 ਆਵਾਜ਼ ਦਾ ਜਵਾਬ ਲਓ"):
             try:
-                client = genai.Client(api_key=get_secret("GEMINI_API_KEY"))
+                client = get_ai_client()
                 audio_bytes = audio_val.read()
                 res = client.models.generate_content(
                     model="gemini-3.5-flash-lite",
@@ -178,11 +165,6 @@ with tab4:
     text_q = st.text_input("ਜਾਂ ਇੱਥੇ ਟਾਈਪ ਕਰਕੇ ਪੁੱਛੋ:")
     if st.button("💬 ਸਵਾਲ ਭੇਜੋ") and text_q:
         try:
-            client = genai.Client(api_key=get_secret("GEMINI_API_KEY"))
-            ans = client.models.generate_content(
-                model="gemini-3.5-flash-lite",
-                contents=f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। ਸਪੱਸ਼ਟ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ: {text_q}"
-            )
-            st.info(ans.text)
+            st.info(ask_gemini_cached(f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। ਸਪੱਸ਼ਟ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ: {text_q}"))
         except Exception as e:
             st.error(f"ਐਰਰ: {e}")
