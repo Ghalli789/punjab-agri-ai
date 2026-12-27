@@ -18,17 +18,14 @@ def get_secret(key_name):
 st.set_page_config(page_title="ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਤੇ ਮੌਸਮ AI", page_icon="🌾", layout="wide")
 st.title("🌾 ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ, ਲਾਈਵ ਮੌਸਮ ਅਤੇ AI ਫ਼ਸਲ ਡਾਕਟਰ")
 
-# 3 ਮੁੱਖ ਟੈਬਸ
 tab1, tab2, tab3 = st.tabs(["🌦️ ਲਾਈਵ ਮੌਸਮ ਅਤੇ ਖੇਤੀ ਸਲਾਹ", "🌿 ਫੋਟੋ ਤੋਂ ਫ਼ਸਲ ਦੀ ਬਿਮਾਰੀ ਪਛਾਣੋ", "💬 ਪੰਜਾਬੀ ਖੇਤੀਬਾੜੀ AI ਸਹਾਇਕ"])
 
-# --- ਟੈਬ 1: ਲਾਈਵ ਮੌਸਮ (Open-Meteo ਮੁਫ਼ਤ API) ---
 with tab1:
     st.subheader("🌦️ ਆਪਣੇ ਸ਼ਹਿਰ ਜਾਂ ਇਲਾਕੇ ਦਾ ਲਾਈਵ ਮੌਸਮ ਦੇਖੋ")
     city_name = st.text_input("ਸ਼ਹਿਰ ਦਾ ਨਾਮ ਅੰਗਰੇਜ਼ੀ ਵਿੱਚ ਲਿਖੋ (ਜਿਵੇਂ Ludhiana, Amritsar, Patiala, Bathinda, Moga, Jalandhar):", value="Ludhiana")
 
     if st.button("🔍 ਮੌਸਮ ਅਤੇ ਖੇਤੀ ਰਿਪੋਰਟ ਦੇਖੋ") or city_name:
         try:
-                        # 1. ਸ਼ਹਿਰ ਦੇ ਕੋਆਰਡੀਨੇਟਸ (Latitude/Longitude) ਲੱਭਣਾ
             geo_url = f"https://open-meteo.com{city_name}&count=1&language=en&format=json"
             geo_res = requests.get(geo_url).json()
 
@@ -37,15 +34,7 @@ with tab1:
                 lat, lon = loc["latitude"], loc["longitude"]
                 full_place = f"{loc['name']}, {loc.get('admin1', '')}, {loc.get('country', '')}"
 
-                # 2. ਲਾਈਵ ਮੌਸਮ ਅਤੇ 5-ਦਿਨਾਂ ਦੀ ਭਵਿੱਖਬਾਣੀ ਲੈਣਾ
-                weather_url = (
-                    f"https://open-meteo.com{lat}&longitude={lon}"
-                    "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation"
-                    "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-                    "&timezone=auto&forecast_days=5"
-                )
-
-                )
+                weather_url = f"https://open-meteo.com{lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=5"
                 w_res = requests.get(weather_url).json()
                 curr = w_res["current"]
                 daily = w_res["daily"]
@@ -63,12 +52,11 @@ with tab1:
                     forecast_list.append({
                         "ਤਾਰੀਖ਼": daily["time"][i],
                         "ਵੱਧ ਤੋਂ ਵੱਧ ਤਾਪਮਾਨ (°C)": daily["temperature_2m_max"][i],
-                        "ਘੱਟ ਤੋਂ ਘੱਟ ਤਾਪਮਾਨ (°C)": daily["temperature_2m_min"][i],
+                        "ਘੱਟ ਤੋਂ ਵੱੱਟ ਤਾਪਮਾਨ (°C)": daily["temperature_2m_min"][i],
                         "ਮੀਂਹ ਦੀ ਸੰਭਾਵਨਾ (%)": f"{daily['precipitation_probability_max'][i]}%"
                     })
                 st.table(forecast_list)
 
-                # 3. Gemini AI ਤੋਂ ਮੌਸਮ ਮੁਤਾਬਕ ਖੇਤੀ ਸਲਾਹ
                 st.subheader("🤖 AI ਮੌਸਮ ਅਧਾਰਿਤ ਖੇਤੀਬਾੜੀ ਸਲਾਹ")
                 api_key = get_secret("GEMINI_API_KEY")
                 client = genai.Client(api_key=api_key)
@@ -83,7 +71,6 @@ with tab1:
         except Exception as e:
             st.error(f"ਮੌਸਮ ਡੇਟਾ ਲਿਆਉਣ ਵਿੱਚ ਸਮੱਸਿਆ ਆਈ: {e}")
 
-# --- ਟੈਬ 2: ਫੋਟੋ ਤੋਂ ਫ਼ਸਲ ਦੀ ਬਿਮਾਰੀ ਪਛਾਣੋ (AI Crop Doctor) ---
 with tab2:
     st.subheader("🌿 ਫ਼ਸਲ ਦੇ ਪੱਤੇ ਜਾਂ ਬੂਟੇ ਦੀ ਫੋਟੋ ਅਪਲੋਡ ਕਰੋ")
     st.write("ਕਿਸੇ ਵੀ ਫ਼ਸਲ (ਕਣਕ, ਝੋਨਾ, ਨਰਮਾ, ਸਬਜ਼ੀਆਂ) ਦੇ ਪੱਤੇ ਦੀ ਸਾਫ਼ ਫੋਟੋ ਖਿੱਚ ਕੇ ਅਪਲੋਡ ਕਰੋ—AI ਬਿਮਾਰੀ ਪਛਾਣ ਕੇ ਇਲਾਜ ਦੱਸੇਗਾ।")
@@ -99,24 +86,14 @@ with tab2:
             try:
                 api_key = get_secret("GEMINI_API_KEY")
                 client = genai.Client(api_key=api_key)
-                img_prompt = f"""
-                ਤੁਸੀਂ ਇੱਕ ਖੇਤੀਬਾੜੀ ਵਿਗਿਆਨੀ (Plant Doctor) ਹੋ। ਇਸ ਫੋਟੋ ਨੂੰ ਧਿਆਨ ਨਾਲ ਦੇਖੋ ਅਤੇ ਪੰਜਾਬੀ ਵਿੱਚ ਦੱਸੋ:
-                1. ਇਹ ਕਿਹੜੀ ਫ਼ਸਲ ਜਾਂ ਪੌਦਾ ਲੱਗ ਰਿਹਾ ਹੈ?
-                2. ਇਸ ਉੱਤੇ ਕਿਹੜੀ ਬਿਮਾਰੀ, ਉੱਲੀ (Fungus), ਕੀੜਾ ਜਾਂ ਤੱਤਾਂ ਦੀ ਘਾਟ ਦਿਖਾਈ ਦੇ ਰਹੀ ਹੈ?
-                3. ਇਸ ਦੀ ਰੋਕਥਾਮ ਅਤੇ ਇਲਾਜ ਲਈ ਕੀ ਉਪਾਅ (ਦੇਸੀ ਅਤੇ ਵਿਗਿਆਨਕ) ਕੀਤੇ ਜਾ ਸਕਦੇ ਹਨ?
-                ਕਿਸਾਨ ਵੱਲੋਂ ਦਿੱਤੀ ਜਾਣਕਾਰੀ: {extra_note}
-                """
+                img_prompt = f"ਤੁਸੀਂ ਇੱਕ ਖੇਤੀਬਾੜੀ ਵਿਗਿਆਨੀ (Plant Doctor) ਹੋ। ਇਸ ਫੋਟੋ ਨੂੰ ਧਿਆਨ ਨਾਲ ਦੇਖੋ ਅਤੇ ਪੰਜਾਬੀ ਵਿੱਚ ਦੱਸੋ: 1. ਇਹ ਕਿਹੜੀ ਫ਼ਸਲ ਜਾਂ ਪੌਦਾ ਲੱਗ ਰਿਹਾ ਹੈ? 2. ਇਸ ਉੱਤੇ ਕਿਹੜੀ ਬਿਮਾਰੀ, ਉੱਲੀ (Fungus), ਕੀੜਾ ਜਾਂ ਤੱਤਾਂ ਦੀ ਘਾਟ ਦਿਖਾਈ ਦੇ ਰਹੀ ਹੈ? 3. ਇਸ ਦੀ ਰੋਕਥਾਮ ਅਤੇ ਇਲਾਜ ਲਈ ਕੀ ਉਪਾਅ ਕੀਤੇ ਜਾ ਸਕਦੇ ਹਨ? ਕਿਸਾਨ ਵੱਲੋਂ ਦਿੱਤੀ ਜਾਣਕਾਰੀ: {extra_note}"
                 with st.spinner("AI ਫੋਟੋ ਦੀ ਜਾਂਚ ਕਰ ਰਿਹਾ ਹੈ..."):
-                    res = client.models.generate_content(
-                        model="gemini-3.5-flash-lite",
-                        contents=[img, img_prompt]
-                    )
+                    res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=[img, img_prompt])
                     st.success("📋 AI ਫ਼ਸਲ ਜਾਂਚ ਰਿਪੋਰਟ:")
                     st.write(res.text)
             except Exception as e:
                 st.error(f"ਫੋਟੋ ਜਾਂਚ ਵਿੱਚ ਸਮੱਸਿਆ ਆਈ: {e}")
 
-# --- ਟੈਬ 3: ਪੰਜਾਬੀ ਖੇਤੀਬਾੜੀ AI ਸਹਾਇਕ (Chat) ---
 with tab3:
     st.subheader("💬 ਖੇਤੀਬਾੜੀ, ਖਾਦਾਂ, ਬੀਜਾਂ ਅਤੇ ਸਰਕਾਰੀ ਸਕੀਮਾਂ ਬਾਰੇ ਪੁੱਛੋ")
     if "agri_chat" not in st.session_state:
