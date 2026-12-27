@@ -22,10 +22,9 @@ def get_secret(key_name):
 def get_ai_client():
     return genai.Client(api_key=get_secret("GEMINI_API_KEY"))
 
-# ਪੰਜਾਬੀ ਟੈਕਸਟ ਨੂੰ ਆਵਾਜ਼ (Audio) ਵਿੱਚ ਬਦਲਣ ਵਾਲਾ ਫੰਕਸ਼ਨ
-def make_punjabi_audio(text):
+def make_voice_audio(text, lang_code="pa"):
     clean_text = text.replace("*", "").replace("#", "").strip()
-    tts = gTTS(text=clean_text, lang="pa", slow=False)
+    tts = gTTS(text=clean_text, lang=lang_code, slow=False)
     audio_fp = io.BytesIO()
     tts.write_to_fp(audio_fp)
     audio_fp.seek(0)
@@ -34,11 +33,13 @@ def make_punjabi_audio(text):
 @st.cache_data(ttl=600)
 def fetch_live_weather(search_query):
     geo_url = "".join(["https://", "geocoding-api.", "open-meteo.com", "/v1/search"])
-    geo_res = requests.get(geo_url, params={"name": search_query, "count": 5, "language": "en", "format": "json"}, timeout=5).json()
+    geo_res = requests.get(geo_url, params={"name": search_query, "count": 10, "language": "en", "format": "json"}, timeout=5).json()
     if not geo_res.get("results"):
         return None
     results = geo_res["results"]
-    loc = next((r for r in results if r.get("country_code") == "IN"), results[0])
+    in_results = [r for r in results if r.get("country_code") == "IN"]
+    loc = in_results[0] if in_results else results[0]
+
     w_url = "".join(["https://", "api.", "open-meteo.com", "/v1/forecast"])
     w_params = {
         "latitude": loc["latitude"],
@@ -57,37 +58,46 @@ def ask_gemini_cached(prompt_text):
     res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt_text)
     return res.text
 
-st.set_page_config(page_title="ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਤੇ ਮੌਸਮ AI", page_icon="🌾", layout="wide")
-st.title("🌾 ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ, ਲਾਈਵ ਮੌਸਮ, ਮੰਡੀ ਭਾਅ ਅਤੇ AI ਡਾਕਟਰ")
+st.set_page_config(page_title="ਭਾਰਤ ਖੇਤੀਬਾੜੀ ਤੇ ਮੌਸਮ AI (All India Agri AI)", page_icon="🌾", layout="wide")
+st.title("🌾 ਭਾਰਤ ਖੇਤੀਬਾੜੀ, ਲਾਈਵ ਮੌਸਮ, ਮੰਡੀ ਭਾਅ ਅਤੇ AI ਫ਼ਸਲ ਡਾਕਟਰ")
 
-PUNJAB_DISTRICTS = [
-    "Ludhiana (ਲੁਧਿਆਣਾ)", "Amritsar (ਅੰਮ੍ਰਿਤਸਰ)", "Jalandhar (ਜਲੰਧਰ)",
-    "Patiala (ਪਟਿਆਲਾ)", "Bathinda (ਬਠਿੰਡਾ)", "Moga (ਮੋਗਾ)",
-    "Sangrur (ਸੰਗਰੂਰ)", "Barnala (ਬਰਨਾਲਾ)", "Mansa (ਮਾਨਸਾ)",
-    "Firozpur (ਫ਼ਿਰੋਜ਼ਪੁਰ)", "Fazilka (ਫ਼ਾਜ਼ਿਲਕਾ)", "Muktsar (ਮੁਕਤਸਰ)",
-    "Faridkot (ਫ਼ਰੀਦਕੋਟ)", "Tarn Taran (ਤਰਨ ਤਾਰਨ)", "Gurdaspur (ਗੁਰਦਾਸਪੁਰ)",
-    "Pathankot (ਪਠਾਨਕੋਟ)", "Hoshiarpur (ਹੁਸ਼ਿਆਰਪੁਰ)", "Kapurthala (ਕਪੂਰਥਲਾ)",
-    "Nawanshahr (ਨਵਾਂਸ਼ਹਿਰ)", "Rupnagar (ਰੋਪੜ)", "Mohali (ਮੋਹਾਲੀ)",
-    "Fatehgarh Sahib (ਫ਼ਤਿਹਗੜ੍ਹ ਸਾਹਿਬ)", "Malerkotla (ਮਲੇਰਕੋਟਲਾ)"
+# ਭਾਸ਼ਾ ਚੁਣਨ ਦਾ ਵਿਕਲਪ (ਪੂਰੇ ਭਾਰਤ ਲਈ)
+lang_choice = st.radio("🗣️ ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ (Select Language):", ["ਪੰਜਾਬੀ (Punjabi)", "हिन्दी (Hindi)"], horizontal=True)
+is_punjabi = "ਪੰਜਾਬੀ" in lang_choice
+voice_lang = "pa" if is_punjabi else "hi"
+reply_lang_name = "ਪੰਜਾਬੀ (ਗੁਰਮੁਖੀ)" if is_punjabi else "हिन्दी (देवनागरी)"
+
+INDIA_MAJOR_CITIES = [
+    "Ludhiana, Punjab", "Amritsar, Punjab", "Bathinda, Punjab", "Patiala, Punjab", "Jalandhar, Punjab",
+    "Karnal, Haryana", "Hisar, Haryana", "Sirsa, Haryana", "Ambala, Haryana", "Rohtak, Haryana",
+    "Jaipur, Rajasthan", "Sri Ganganagar, Rajasthan", "Hanumangarh, Rajasthan", "Kota, Rajasthan", "Bikaner, Rajasthan",
+    "Lucknow, Uttar Pradesh", "Meerut, Uttar Pradesh", "Agra, Uttar Pradesh", "Varanasi, Uttar Pradesh", "Kanpur, Uttar Pradesh",
+    "Indore, Madhya Pradesh", "Bhopal, Madhya Pradesh", "Ujjain, Madhya Pradesh",
+    "Nashik, Maharashtra", "Pune, Maharashtra", "Nagpur, Maharashtra",
+    "Ahmedabad, Gujarat", "Rajkot, Gujarat", "Surat, Gujarat",
+    "Patna, Bihar", "Dehradun, Uttarakhand", "Shimla, Himachal Pradesh"
 ]
 
 tab1, tab2, tab3, tab4 = st.tabs([
-    "🌦️ ਲਾਈਵ ਮੌਸਮ",
+    "🌦️ ਲਾਈਵ ਮੌਸਮ (All India)",
     "🌿 ਫ਼ਸਲ ਫੋਟੋ ਜਾਂਚ",
-    "🏪 ਮੰਡੀ ਭਾਅ (Mandi Rates)",
+    "🏪 ਮੰਡੀ ਭਾਅ (All India Mandi)",
     "🎙️ ਬੋਲ ਕੇ ਪੁੱਛੋ ਤੇ ਸੁਣੋ (Voice AI)"
 ])
 
 with tab1:
-    st.subheader("🌦️ ਕਿਸੇ ਵੀ ਪਿੰਡ, ਸ਼ਹਿਰ ਜਾਂ ਪਿੰਨ ਕੋਡ ਦਾ ਸਿੱਧਾ ਤੇਜ਼ ਮੌਸਮ")
+    st.subheader("🌦️ ਭਾਰਤ ਦੇ ਕਿਸੇ ਵੀ ਪਿੰਡ, ਸ਼ਹਿਰ ਜਾਂ ਪਿੰਨ ਕੋਡ ਦਾ ਲਾਈਵ ਮੌਸਮ")
     col_s1, col_s2 = st.columns([2, 1])
-    typed_location = col_s1.text_input("🔍 ਪਿੰਡ, ਸ਼ਹਿਰ ਜਾਂ ਪਿੰਨ ਕੋਡ ਲਿਖੋ:", placeholder="ਜਿਵੇਂ: Raikot, Jagraon, Samrala, 141001...")
-    quick_district = col_s2.selectbox("ਜਾਂ ਜ਼ਿਲ੍ਹਾ ਚੁਣੋ:", ["-- ਕੋਈ ਨਹੀਂ --"] + PUNJAB_DISTRICTS)
+    typed_location = col_s1.text_input(
+        "🔍 ਪਿੰਡ, ਸ਼ਹਿਰ ਜਾਂ 6-ਅੰਕਾਂ ਦਾ ਪਿੰਨ ਕੋਡ (Pin Code) ਲਿਖੋ:",
+        placeholder="ਜਿਵੇਂ: Raikot, Hisar, Sri Ganganagar, Meerut, Indore, 141001..."
+    )
+    quick_city = col_s2.selectbox("ਜਾਂ ਭਾਰਤ ਦਾ ਪ੍ਰਮੁੱਖ ਸ਼ਹਿਰ ਚੁਣੋ:", ["-- ਕੋਈ ਨਹੀਂ --"] + INDIA_MAJOR_CITIES)
 
     if typed_location.strip():
         search_query = typed_location.strip()
-    elif quick_district != "-- ਕੋਈ ਨਹੀਂ --":
-        search_query = quick_district.split(" (")[0].strip()
+    elif quick_city != "-- ਕੋਈ ਨਹੀਂ --":
+        search_query = quick_city.split(",")[0].strip()
     else:
         search_query = "Ludhiana"
 
@@ -128,37 +138,38 @@ with tab2:
         if st.button("🔬 ਜਾਂਚ ਕਰੋ"):
             try:
                 client = get_ai_client()
-                prompt_img = f"ਤੁਸੀਂ ਖੇਤੀਬਾੜੀ ਵਿਗਿਆਨੀ ਹੋ। ਫੋਟੋ ਦੇਖ ਕੇ ਪੰਜਾਬੀ ਵਿੱਚ ਫ਼ਸਲ, ਬਿਮਾਰੀ ਅਤੇ ਇਲਾਜ ਦੱਸੋ। {extra_note}"
+                prompt_img = f"ਤੁਸੀਂ ਭਾਰਤੀ ਖੇਤੀਬਾੜੀ ਵਿਗਿਆਨੀ ਹੋ। ਫੋਟੋ ਦੇਖ ਕੇ {reply_lang_name} ਭਾਸ਼ਾ ਵਿੱਚ ਫ਼ਸਲ, ਬਿਮਾਰੀ ਅਤੇ ਇਲਾਜ ਦੱਸੋ। {extra_note}"
                 res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=[img, prompt_img])
                 st.info(res.text)
-                st.audio(make_punjabi_audio(res.text), format="audio/mp3")
+                st.audio(make_voice_audio(res.text, voice_lang), format="audio/mp3")
             except Exception as e:
                 st.error(f"ਐਰਰ: {e}")
 
 with tab3:
-    st.subheader("🏪 ਪੰਜਾਬ ਦੀਆਂ ਸਾਰੀਆਂ ਮੰਡੀਆਂ ਦੇ ਭਾਅ ਅਤੇ AI ਜਾਣਕਾਰੀ")
+    st.subheader("🏪 ਪੂਰੇ ਭਾਰਤ ਦੀਆਂ ਮੰਡੀਆਂ ਦੇ ਭਾਅ ਅਤੇ AI ਜਾਣਕਾਰੀ")
     col1, col2 = st.columns(2)
-    custom_mandi = col1.text_input("🔍 ਮੰਡੀ ਦਾ ਨਾਮ ਖੁਦ ਲਿਖੋ:", placeholder="ਜਿਵੇਂ Khanna, Jagraon, Doraha")
-    mandi_city = col1.selectbox("ਜਾਂ ਸੂਚੀ ਵਿੱਚੋਂ ਮੰਡੀ ਚੁਣੋ:", PUNJAB_DISTRICTS)
+    custom_mandi = col1.text_input("🔍 ਭਾਰਤ ਦੀ ਕਿਸੇ ਵੀ ਮੰਡੀ ਦਾ ਨਾਮ ਲਿਖੋ:", placeholder="ਜਿਵੇਂ: Khanna, Karnal, Azadpur Delhi, Neemuch, Nashik...")
+    mandi_city = col1.selectbox("ਜਾਂ ਸੂਚੀ ਵਿੱਚੋਂ ਮੰਡੀ ਚੁਣੋ:", INDIA_MAJOR_CITIES)
     crop_name = col2.selectbox("ਫ਼ਸਲ ਚੁਣੋ:", [
         "ਕਣਕ (Wheat)", "ਝੋਨਾ / ਬਾਸਮਤੀ (Paddy/Basmati)", "ਸਰ੍ਹੋਂ (Mustard)",
         "ਨਰਮਾ / ਕਪਾਹ (Cotton)", "ਮੱਕੀ (Maize)", "ਆਲੂ (Potato)",
-        "ਪਿਆਜ਼ (Onion)", "ਟਮਾਟਰ (Tomato)", "ਗੰਨਾ (Sugarcane)", "ਮੂੰਗੀ / ਦਾਲਾਂ (Pulses)"
+        "ਪਿਆਜ਼ (Onion)", "ਟਮਾਟਰ (Tomato)", "ਗੰਨਾ (Sugarcane)",
+        "ਮੂੰਗੀ / ਦਾਲਾਂ (Pulses)", "ਸੋਇਆਬੀਨ (Soybean)", "ਬਾਜਰਾ / ਜਵਾਰ (Millet)"
     ])
     final_mandi = custom_mandi.strip() if custom_mandi.strip() else mandi_city
 
     if st.button("📊 ਮੰਡੀ ਭਾਅ ਅਤੇ ਸਲਾਹ ਦੇਖੋ"):
         try:
-            m_prompt = f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਮੰਡੀ ਵਿਸ਼ਲੇਸ਼ਕ ਹੋ। {final_mandi} ਮੰਡੀ ਵਿੱਚ {crop_name} ਦੇ ਮੌਜੂਦਾ MSP / ਅੰਦਾਜ਼ਨ ਮੰਡੀ ਭਾਅ (ਪ੍ਰਤੀ ਕੁਇੰਟਲ) ਅਤੇ ਮਾਰਕੀਟ ਰੁਝਾਨ ਬਾਰੇ ਆਮ ਪੰਜਾਬੀ ਵਿੱਚ ਜਾਣਕਾਰੀ ਦਿਓ।"
+            m_prompt = f"ਤੁਸੀਂ ਭਾਰਤੀ ਖੇਤੀਬਾੜੀ ਮੰਡੀ ਵਿਸ਼ਲੇਸ਼ਕ ਹੋ। {final_mandi} ਮੰਡੀ ਵਿੱਚ {crop_name} ਦੇ ਮੌਜੂਦਾ MSP / ਅੰਦਾਜ਼ਨ ਮੰਡੀ ਭਾਅ (ਪ੍ਰਤੀ ਕੁਇੰਟਲ) ਅਤੇ ਮਾਰਕੀਟ ਰੁਝਾਨ ਬਾਰੇ {reply_lang_name} ਭਾਸ਼ਾ ਵਿੱਚ ਜਾਣਕਾਰੀ ਦਿਓ।"
             reply_m = ask_gemini_cached(m_prompt)
             st.info(reply_m)
-            st.audio(make_punjabi_audio(reply_m), format="audio/mp3")
+            st.audio(make_voice_audio(reply_m, voice_lang), format="audio/mp3")
         except Exception as e:
             st.error(f"ਐਰਰ: {e}")
 
 with tab4:
-    st.subheader("🎙️ ਪੰਜਾਬੀ ਵਿੱਚ ਬੋਲ ਕੇ ਸਵਾਲ ਪੁੱਛੋ ਅਤੇ ਬੋਲ ਕੇ ਜਵਾਬ ਸੁਣੋ")
-    audio_val = st.audio_input("🎤 ਮਾਈਕ ਦਬਾ ਕੇ ਆਪਣਾ ਸਵਾਲ ਪੰਜਾਬੀ ਵਿੱਚ ਬੋਲੋ:")
+    st.subheader("🎙️ ਬੋਲ ਕੇ ਸਵਾਲ ਪੁੱਛੋ ਅਤੇ ਬੋਲ ਕੇ ਜਵਾਬ ਸੁਣੋ")
+    audio_val = st.audio_input("🎤 ਮਾਈਕ ਦਬਾ ਕੇ ਆਪਣਾ ਸਵਾਲ ਬੋਲੋ:")
     if audio_val is not None:
         if st.button("🔊 ਸਵਾਲ ਭੇਜੋ ਅਤੇ ਆਵਾਜ਼ ਵਿੱਚ ਜਵਾਬ ਸੁਣੋ"):
             try:
@@ -169,11 +180,11 @@ with tab4:
                         model="gemini-3.5-flash-lite",
                         contents=[
                             types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"),
-                            "ਕਿਸਾਨ ਨੇ ਪੰਜਾਬੀ ਵਿੱਚ ਇਹ ਸਵਾਲ ਪੁੱਛਿਆ ਹੈ। ਸਪੱਸ਼ਟ, ਸਰਲ ਅਤੇ ਛੋਟੇ ਵਾਕਾਂ ਵਿੱਚ ਪੰਜਾਬੀ ਖੇਤੀਬਾੜੀ ਸਲਾਹ ਦਿਓ।"
+                            f"ਕਿਸਾਨ ਨੇ ਇਹ ਸਵਾਲ ਪੁੱਛਿਆ ਹੈ। ਸਪੱਸ਼ਟ, ਸਰਲ ਅਤੇ ਛੋਟੇ ਵਾਕਾਂ ਵਿੱਚ {reply_lang_name} ਭਾਸ਼ਾ ਵਿੱਚ ਖੇਤੀਬਾੜੀ ਸਲਾਹ ਦਿਓ।"
                         ]
                     )
                     st.success(res.text)
-                    st.audio(make_punjabi_audio(res.text), format="audio/mp3", autoplay=True)
+                    st.audio(make_voice_audio(res.text, voice_lang), format="audio/mp3", autoplay=True)
             except Exception as e:
                 st.error(f"ਆਵਾਜ਼ ਪੜ੍ਹਨ ਵਿੱਚ ਐਰਰ: {e}")
 
@@ -181,8 +192,8 @@ with tab4:
     text_q = st.text_input("ਜਾਂ ਇੱਥੇ ਟਾਈਪ ਕਰਕੇ ਪੁੱਛੋ:")
     if st.button("💬 ਟਾਈਪ ਕੀਤੇ ਸਵਾਲ ਦਾ ਜਵਾਬ ਲਓ") and text_q:
         try:
-            reply_t = ask_gemini_cached(f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। ਸਪੱਸ਼ਟ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ: {text_q}")
+            reply_t = ask_gemini_cached(f"ਤੁਸੀਂ ਭਾਰਤੀ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। ਸਪੱਸ਼ਟ {reply_lang_name} ਭਾਸ਼ਾ ਵਿੱਚ ਜਵਾਬ ਦਿਓ: {text_q}")
             st.info(reply_t)
-            st.audio(make_punjabi_audio(reply_t), format="audio/mp3", autoplay=True)
+            st.audio(make_voice_audio(reply_t, voice_lang), format="audio/mp3", autoplay=True)
         except Exception as e:
             st.error(f"ਐਰਰ: {e}")
