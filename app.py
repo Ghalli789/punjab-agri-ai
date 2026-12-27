@@ -18,23 +18,34 @@ def get_secret(key_name):
 st.set_page_config(page_title="ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਤੇ ਮੌਸਮ AI", page_icon="🌾", layout="wide")
 st.title("🌾 ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ, ਲਾਈਵ ਮੌਸਮ ਅਤੇ AI ਫ਼ਸਲ ਡਾਕਟਰ")
 
-tab1, tab2, tab3 = st.tabs(["🌦️ ਲਾਈਵ ਮੌਸਮ ਅਤੇ ਖੇਤੀ ਸਲਾਹ", "🌿 ਫੋਟੋ ਤੋਂ ਫ਼ਸਲ ਦੀ ਬਿਮਾਰੀ ਪਛਾਣੋ", "💬 ਪੰਜਾਬੀ ਖੇਤੀਬਾੜੀ AI ਸਹਾਇਕ"])
+tab1, tab2, tab3 = st.tabs([
+    "🌦️ ਲਾਈਵ ਮੌਸਮ ਅਤੇ ਖੇਤੀ ਸਲਾਹ",
+    "🌿 ਫੋਟੋ ਤੋਂ ਫ਼ਸਲ ਦੀ ਬਿਮਾਰੀ ਪਛਾਣੋ",
+    "💬 ਪੰਜਾਬੀ ਖੇਤੀਬਾੜੀ AI ਸਹਾਇਕ"
+])
 
+# --- ਟੈਬ 1: ਲਾਈਵ ਮੌਸਮ ਅਤੇ ਖੇਤੀ ਸਲਾਹ ---
 with tab1:
     st.subheader("🌦️ ਆਪਣੇ ਸ਼ਹਿਰ ਜਾਂ ਇਲਾਕੇ ਦਾ ਲਾਈਵ ਮੌਸਮ ਦੇਖੋ")
-    city_name = st.text_input("ਸ਼ਹਿਰ ਦਾ ਨਾਮ ਅੰਗਰੇਜ਼ੀ ਵਿੱਚ ਲਿਖੋ (ਜਿਵੇਂ Ludhiana, Amritsar, Patiala, Bathinda, Moga, Jalandhar):", value="Ludhiana")
+    city_name = st.text_input(
+        "ਸ਼ਹਿਰ ਦਾ ਨਾਮ ਅੰਗਰੇਜ਼ੀ ਵਿੱਚ ਲਿਖੋ (ਜਿਵੇਂ Ludhiana, Amritsar, Patiala, Bathinda, Moga, Jalandhar):",
+        value="Ludhiana"
+    )
 
     if st.button("🔍 ਮੌਸਮ ਅਤੇ ਖੇਤੀ ਰਿਪੋਰਟ ਦੇਖੋ") or city_name:
         try:
-                        geo_base = "https://" + "https://open-meteo.com" + "/v1/search"
-            geo_res = requests.get(geo_base, params={"name": city_name, "count": 1, "language": "en", "format": "json"}).json()
+            geo_host = "https://geocoding-api." + "open-meteo.com"
+            geo_url = geo_host + "/v1/search"
+            geo_params = {"name": city_name.strip(), "count": 1, "language": "en", "format": "json"}
+            geo_res = requests.get(geo_url, params=geo_params, timeout=10).json()
 
             if geo_res.get("results"):
                 loc = geo_res["results"][0]
                 lat, lon = loc["latitude"], loc["longitude"]
                 full_place = f"{loc['name']}, {loc.get('admin1', '')}, {loc.get('country', '')}"
 
-                weather_base = "https://" + "https://open-meteo.com" + "/v1/forecast"
+                weather_host = "https://api." + "open-meteo.com"
+                weather_url = weather_host + "/v1/forecast"
                 w_params = {
                     "latitude": lat,
                     "longitude": lon,
@@ -43,8 +54,7 @@ with tab1:
                     "timezone": "auto",
                     "forecast_days": 5
                 }
-                w_res = requests.get(weather_base, params=w_params).json()
-
+                w_res = requests.get(weather_url, params=w_params, timeout=10).json()
                 curr = w_res["current"]
                 daily = w_res["daily"]
 
@@ -61,7 +71,7 @@ with tab1:
                     forecast_list.append({
                         "ਤਾਰੀਖ਼": daily["time"][i],
                         "ਵੱਧ ਤੋਂ ਵੱਧ ਤਾਪਮਾਨ (°C)": daily["temperature_2m_max"][i],
-                        "ਘੱਟ ਤੋਂ ਵੱੱਟ ਤਾਪਮਾਨ (°C)": daily["temperature_2m_min"][i],
+                        "ਘੱਟ ਤੋਂ ਘੱਟ ਤਾਪਮਾਨ (°C)": daily["temperature_2m_min"][i],
                         "ਮੀਂਹ ਦੀ ਸੰਭਾਵਨਾ (%)": f"{daily['precipitation_probability_max'][i]}%"
                     })
                 st.table(forecast_list)
@@ -69,9 +79,18 @@ with tab1:
                 st.subheader("🤖 AI ਮੌਸਮ ਅਧਾਰਿਤ ਖੇਤੀਬਾੜੀ ਸਲਾਹ")
                 api_key = get_secret("GEMINI_API_KEY")
                 client = genai.Client(api_key=api_key)
-                weather_summary = f"ਸਥਾਨ: {full_place}, ਤਾਪਮਾਨ: {curr['temperature_2m']}°C, ਨਮੀ: {curr['relative_humidity_2m']}%, ਹਵਾ: {curr['wind_speed_10m']} km/h, 5-ਦਿਨ ਭਵਿੱਖਬਾਣੀ: {forecast_list}"
-                prompt = f"ਤੁਸੀਂ ਪੰਜਾਬ ਦੇ ਤਜਰਬੇਕਾਰ ਖੇਤੀਬਾੜੀ ਮਾਹਰ ਹੋ। ਹੇਠਾਂ ਦਿੱਤੇ ਮੌਸਮ ਦੇ ਅੰਕੜਿਆਂ ਮੁਤਾਬਕ ਪੰਜਾਬ ਦੇ ਕਿਸਾਨਾਂ ਨੂੰ ਆਮ ਪੰਜਾਬੀ ਵਿੱਚ ਦੱਸੋ ਕਿ ਇਸ ਵੇਲੇ ਸਿੰਚਾਈ (ਪਾਣੀ ਲਾਉਣ), ਸਪਰੇਅ ਕਰਨ, ਅਤੇ ਮੌਜੂਦਾ ਫ਼ਸਲਾਂ ਦੀ ਸੰਭਾਲ ਲਈ ਕੀ ਧਿਆਨ ਰੱਖਣਾ ਚਾਹੀਦਾ ਹੈ:\n{weather_summary}"
-                
+                weather_summary = (
+                    f"ਸਥਾਨ: {full_place}, ਤਾਪਮਾਨ: {curr['temperature_2m']}°C, "
+                    f"ਨਮੀ: {curr['relative_humidity_2m']}%, ਹਵਾ: {curr['wind_speed_10m']} km/h, "
+                    f"5-ਦਿਨ ਭਵਿੱਖਬਾਣੀ: {forecast_list}"
+                )
+                prompt = (
+                    "ਤੁਸੀਂ ਪੰਜਾਬ ਦੇ ਤਜਰਬੇਕਾਰ ਖੇਤੀਬਾੜੀ ਮਾਹਰ ਹੋ। ਹੇਠਾਂ ਦਿੱਤੇ ਮੌਸਮ ਦੇ ਅੰਕੜਿਆਂ ਮੁਤਾਬਕ "
+                    "ਪੰਜਾਬ ਦੇ ਕਿਸਾਨਾਂ ਨੂੰ ਆਮ ਪੰਜਾਬੀ ਵਿੱਚ ਦੱਸੋ ਕਿ ਇਸ ਵੇਲੇ ਸਿੰਚਾਈ (ਪਾਣੀ ਲਾਉਣ), ਸਪਰੇਅ ਕਰਨ, "
+                    "ਅਤੇ ਮੌਜੂਦਾ ਫ਼ਸਲਾਂ ਦੀ ਸੰਭਾਲ ਲਈ ਕੀ ਧਿਆਨ ਰੱਖਣਾ ਚਾਹੀਦਾ ਹੈ:\n"
+                    + weather_summary
+                )
+
                 with st.spinner("AI ਮੌਸਮ ਦੇ ਹਿਸਾਬ ਨਾਲ ਖੇਤੀ ਸਲਾਹ ਤਿਆਰ ਕਰ ਰਿਹਾ ਹੈ..."):
                     ai_reply = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
                     st.info(ai_reply.text)
@@ -80,6 +99,7 @@ with tab1:
         except Exception as e:
             st.error(f"ਮੌਸਮ ਡੇਟਾ ਲਿਆਉਣ ਵਿੱਚ ਸਮੱਸਿਆ ਆਈ: {e}")
 
+# --- ਟੈਬ 2: ਫੋਟੋ ਤੋਂ ਫ਼ਸਲ ਦੀ ਬਿਮਾਰੀ ਪਛਾਣੋ ---
 with tab2:
     st.subheader("🌿 ਫ਼ਸਲ ਦੇ ਪੱਤੇ ਜਾਂ ਬੂਟੇ ਦੀ ਫੋਟੋ ਅਪਲੋਡ ਕਰੋ")
     st.write("ਕਿਸੇ ਵੀ ਫ਼ਸਲ (ਕਣਕ, ਝੋਨਾ, ਨਰਮਾ, ਸਬਜ਼ੀਆਂ) ਦੇ ਪੱਤੇ ਦੀ ਸਾਫ਼ ਫੋਟੋ ਖਿੱਚ ਕੇ ਅਪਲੋਡ ਕਰੋ—AI ਬਿਮਾਰੀ ਪਛਾਣ ਕੇ ਇਲਾਜ ਦੱਸੇਗਾ।")
@@ -95,7 +115,13 @@ with tab2:
             try:
                 api_key = get_secret("GEMINI_API_KEY")
                 client = genai.Client(api_key=api_key)
-                img_prompt = f"ਤੁਸੀਂ ਇੱਕ ਖੇਤੀਬਾੜੀ ਵਿਗਿਆਨੀ (Plant Doctor) ਹੋ। ਇਸ ਫੋਟੋ ਨੂੰ ਧਿਆਨ ਨਾਲ ਦੇਖੋ ਅਤੇ ਪੰਜਾਬੀ ਵਿੱਚ ਦੱਸੋ: 1. ਇਹ ਕਿਹੜੀ ਫ਼ਸਲ ਜਾਂ ਪੌਦਾ ਲੱਗ ਰਿਹਾ ਹੈ? 2. ਇਸ ਉੱਤੇ ਕਿਹੜੀ ਬਿਮਾਰੀ, ਉੱਲੀ (Fungus), ਕੀੜਾ ਜਾਂ ਤੱਤਾਂ ਦੀ ਘਾਟ ਦਿਖਾਈ ਦੇ ਰਹੀ ਹੈ? 3. ਇਸ ਦੀ ਰੋਕਥਾਮ ਅਤੇ ਇਲਾਜ ਲਈ ਕੀ ਉਪਾਅ ਕੀਤੇ ਜਾ ਸਕਦੇ ਹਨ? ਕਿਸਾਨ ਵੱਲੋਂ ਦਿੱਤੀ ਜਾਣਕਾਰੀ: {extra_note}"
+                img_prompt = (
+                    "ਤੁਸੀਂ ਇੱਕ ਖੇਤੀਬਾੜੀ ਵਿਗਿਆਨੀ (Plant Doctor) ਹੋ। ਇਸ ਫੋਟੋ ਨੂੰ ਧਿਆਨ ਨਾਲ ਦੇਖੋ ਅਤੇ ਪੰਜਾਬੀ ਵਿੱਚ ਦੱਸੋ:\n"
+                    "1. ਇਹ ਕਿਹੜੀ ਫ਼ਸਲ ਜਾਂ ਪੌਦਾ ਲੱਗ ਰਿਹਾ ਹੈ?\n"
+                    "2. ਇਸ ਉੱਤੇ ਕਿਹੜੀ ਬਿਮਾਰੀ, ਉੱਲੀ (Fungus), ਕੀੜਾ ਜਾਂ ਤੱਤਾਂ ਦੀ ਘਾਟ ਦਿਖਾਈ ਦੇ ਰਹੀ ਹੈ?\n"
+                    "3. ਇਸ ਦੀ ਰੋਕਥਾਮ ਅਤੇ ਇਲਾਜ ਲਈ ਕੀ ਉਪਾਅ ਕੀਤੇ ਜਾ ਸਕਦੇ ਹਨ?\n"
+                    f"ਕਿਸਾਨ ਵੱਲੋਂ ਦਿੱਤੀ ਜਾਣਕਾਰੀ: {extra_note}"
+                )
                 with st.spinner("AI ਫੋਟੋ ਦੀ ਜਾਂਚ ਕਰ ਰਿਹਾ ਹੈ..."):
                     res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=[img, img_prompt])
                     st.success("📋 AI ਫ਼ਸਲ ਜਾਂਚ ਰਿਪੋਰਟ:")
@@ -103,6 +129,7 @@ with tab2:
             except Exception as e:
                 st.error(f"ਫੋਟੋ ਜਾਂਚ ਵਿੱਚ ਸਮੱਸਿਆ ਆਈ: {e}")
 
+# --- ਟੈਬ 3: ਪੰਜਾਬੀ ਖੇਤੀਬਾੜੀ AI ਸਹਾਇਕ ---
 with tab3:
     st.subheader("💬 ਖੇਤੀਬਾੜੀ, ਖਾਦਾਂ, ਬੀਜਾਂ ਅਤੇ ਸਰਕਾਰੀ ਸਕੀਮਾਂ ਬਾਰੇ ਪੁੱਛੋ")
     if "agri_chat" not in st.session_state:
@@ -125,7 +152,10 @@ with tab3:
             try:
                 api_key = get_secret("GEMINI_API_KEY")
                 client = genai.Client(api_key=api_key)
-                prompt = f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਯੂਨੀਵਰਸਿਟੀ (PAU) ਦੇ ਪੱਧਰ ਦੇ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। ਕਿਸਾਨ ਦੇ ਸਵਾਲ ਦਾ ਸਪੱਸ਼ਟ, ਸਰਲ ਅਤੇ ਵਿਹਾਰਕ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ:\nਸਵਾਲ: {q}"
+                prompt = (
+                    "ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਯੂਨੀਵਰਸਿਟੀ (PAU) ਦੇ ਪੱਧਰ ਦੇ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। "
+                    f"ਕਿਸਾਨ ਦੇ ਸਵਾਲ ਦਾ ਸਪੱਸ਼ਟ, ਸਰਲ ਅਤੇ ਵਿਹਾਰਕ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ:\nਸਵਾਲ: {q}"
+                )
                 ans = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
                 st.write(ans.text)
                 st.session_state.agri_chat.append({"role": "assistant", "content": ans.text})
