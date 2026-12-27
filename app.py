@@ -4,6 +4,7 @@ import streamlit as st
 from PIL import Image
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 
 load_dotenv(override=True)
 
@@ -121,7 +122,7 @@ with tab4:
                 res = client.models.generate_content(
                     model="gemini-3.5-flash-lite",
                     contents=[
-                        {"mime_type": "audio/wav", "data": audio_bytes},
+                        types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"),
                         "ਕਿਸਾਨ ਨੇ ਪੰਜਾਬੀ ਵਿੱਚ ਇਹ ਸਵਾਲ ਪੁੱਛਿਆ ਹੈ। ਪਹਿਲਾਂ ਸਵਾਲ ਲਿਖੋ ਅਤੇ ਫਿਰ ਆਮ ਤੇ ਸਪੱਸ਼ਟ ਪੰਜਾਬੀ ਵਿੱਚ ਖੇਤੀਬਾੜੀ ਸਲਾਹ ਦਿਓ।"
                     ]
                 )
