@@ -59,6 +59,11 @@ def ask_gemini_cached(prompt_text):
     return res.text
 
 st.set_page_config(page_title="ਭਾਰਤ ਖੇਤੀਬਾੜੀ ਤੇ ਮੌਸਮ AI (All India Agri AI)", page_icon="🌾", layout="wide")
+st.markdown(
+    '<script>document.title = "Kisan AI - ਭਾਰਤ ਖੇਤੀਬਾੜੀ";</script>',
+    unsafe_allow_html=True
+)
+
 st.title("🌾 ਭਾਰਤ ਖੇਤੀਬਾੜੀ, ਲਾਈਵ ਮੌਸਮ, ਮੰਡੀ ਭਾਅ ਅਤੇ AI ਫ਼ਸਲ ਡਾਕਟਰ")
 
 # ਭਾਸ਼ਾ ਚੁਣਨ ਦਾ ਵਿਕਲਪ (ਪੂਰੇ ਭਾਰਤ ਲਈ)
