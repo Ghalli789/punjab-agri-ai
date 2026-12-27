@@ -1,7 +1,9 @@
 import os
+import io
 import requests
 import streamlit as st
 from PIL import Image
+from gtts import gTTS
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
@@ -19,6 +21,15 @@ def get_secret(key_name):
 @st.cache_resource
 def get_ai_client():
     return genai.Client(api_key=get_secret("GEMINI_API_KEY"))
+
+# ਪੰਜਾਬੀ ਟੈਕਸਟ ਨੂੰ ਆਵਾਜ਼ (Audio) ਵਿੱਚ ਬਦਲਣ ਵਾਲਾ ਫੰਕਸ਼ਨ
+def make_punjabi_audio(text):
+    clean_text = text.replace("*", "").replace("#", "").strip()
+    tts = gTTS(text=clean_text, lang="pa", slow=False)
+    audio_fp = io.BytesIO()
+    tts.write_to_fp(audio_fp)
+    audio_fp.seek(0)
+    return audio_fp
 
 @st.cache_data(ttl=600)
 def fetch_live_weather(search_query):
@@ -64,7 +75,7 @@ tab1, tab2, tab3, tab4 = st.tabs([
     "🌦️ ਲਾਈਵ ਮੌਸਮ",
     "🌿 ਫ਼ਸਲ ਫੋਟੋ ਜਾਂਚ",
     "🏪 ਮੰਡੀ ਭਾਅ (Mandi Rates)",
-    "🎙️ ਬੋਲ ਕੇ ਪੁੱਛੋ (Voice AI)"
+    "🎙️ ਬੋਲ ਕੇ ਪੁੱਛੋ ਤੇ ਸੁਣੋ (Voice AI)"
 ])
 
 with tab1:
@@ -120,6 +131,7 @@ with tab2:
                 prompt_img = f"ਤੁਸੀਂ ਖੇਤੀਬਾੜੀ ਵਿਗਿਆਨੀ ਹੋ। ਫੋਟੋ ਦੇਖ ਕੇ ਪੰਜਾਬੀ ਵਿੱਚ ਫ਼ਸਲ, ਬਿਮਾਰੀ ਅਤੇ ਇਲਾਜ ਦੱਸੋ। {extra_note}"
                 res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=[img, prompt_img])
                 st.info(res.text)
+                st.audio(make_punjabi_audio(res.text), format="audio/mp3")
             except Exception as e:
                 st.error(f"ਐਰਰ: {e}")
 
@@ -138,33 +150,39 @@ with tab3:
     if st.button("📊 ਮੰਡੀ ਭਾਅ ਅਤੇ ਸਲਾਹ ਦੇਖੋ"):
         try:
             m_prompt = f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਮੰਡੀ ਵਿਸ਼ਲੇਸ਼ਕ ਹੋ। {final_mandi} ਮੰਡੀ ਵਿੱਚ {crop_name} ਦੇ ਮੌਜੂਦਾ MSP / ਅੰਦਾਜ਼ਨ ਮੰਡੀ ਭਾਅ (ਪ੍ਰਤੀ ਕੁਇੰਟਲ) ਅਤੇ ਮਾਰਕੀਟ ਰੁਝਾਨ ਬਾਰੇ ਆਮ ਪੰਜਾਬੀ ਵਿੱਚ ਜਾਣਕਾਰੀ ਦਿਓ।"
-            st.info(ask_gemini_cached(m_prompt))
+            reply_m = ask_gemini_cached(m_prompt)
+            st.info(reply_m)
+            st.audio(make_punjabi_audio(reply_m), format="audio/mp3")
         except Exception as e:
             st.error(f"ਐਰਰ: {e}")
 
 with tab4:
-    st.subheader("🎙️ ਪੰਜਾਬੀ ਵਿੱਚ ਬੋਲ ਕੇ ਜਾਂ ਲਿਖ ਕੇ ਸਵਾਲ ਪੁੱਛੋ")
+    st.subheader("🎙️ ਪੰਜਾਬੀ ਵਿੱਚ ਬੋਲ ਕੇ ਸਵਾਲ ਪੁੱਛੋ ਅਤੇ ਬੋਲ ਕੇ ਜਵਾਬ ਸੁਣੋ")
     audio_val = st.audio_input("🎤 ਮਾਈਕ ਦਬਾ ਕੇ ਆਪਣਾ ਸਵਾਲ ਪੰਜਾਬੀ ਵਿੱਚ ਬੋਲੋ:")
     if audio_val is not None:
-        if st.button("🔊 ਆਵਾਜ਼ ਦਾ ਜਵਾਬ ਲਓ"):
+        if st.button("🔊 ਸਵਾਲ ਭੇਜੋ ਅਤੇ ਆਵਾਜ਼ ਵਿੱਚ ਜਵਾਬ ਸੁਣੋ"):
             try:
                 client = get_ai_client()
                 audio_bytes = audio_val.read()
-                res = client.models.generate_content(
-                    model="gemini-3.5-flash-lite",
-                    contents=[
-                        types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"),
-                        "ਕਿਸਾਨ ਨੇ ਪੰਜਾਬੀ ਵਿੱਚ ਇਹ ਸਵਾਲ ਪੁੱਛਿਆ ਹੈ। ਪਹਿਲਾਂ ਸਵਾਲ ਲਿਖੋ ਅਤੇ ਫਿਰ ਆਮ ਤੇ ਸਪੱਸ਼ਟ ਪੰਜਾਬੀ ਵਿੱਚ ਖੇਤੀਬਾੜੀ ਸਲਾਹ ਦਿਓ।"
-                    ]
-                )
-                st.success(res.text)
+                with st.spinner("AI ਤੁਹਾਡੀ ਆਵਾਜ਼ ਸੁਣ ਕੇ ਜਵਾਬ ਤਿਆਰ ਕਰ ਰਿਹਾ ਹੈ..."):
+                    res = client.models.generate_content(
+                        model="gemini-3.5-flash-lite",
+                        contents=[
+                            types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"),
+                            "ਕਿਸਾਨ ਨੇ ਪੰਜਾਬੀ ਵਿੱਚ ਇਹ ਸਵਾਲ ਪੁੱਛਿਆ ਹੈ। ਸਪੱਸ਼ਟ, ਸਰਲ ਅਤੇ ਛੋਟੇ ਵਾਕਾਂ ਵਿੱਚ ਪੰਜਾਬੀ ਖੇਤੀਬਾੜੀ ਸਲਾਹ ਦਿਓ।"
+                        ]
+                    )
+                    st.success(res.text)
+                    st.audio(make_punjabi_audio(res.text), format="audio/mp3", autoplay=True)
             except Exception as e:
                 st.error(f"ਆਵਾਜ਼ ਪੜ੍ਹਨ ਵਿੱਚ ਐਰਰ: {e}")
 
     st.divider()
     text_q = st.text_input("ਜਾਂ ਇੱਥੇ ਟਾਈਪ ਕਰਕੇ ਪੁੱਛੋ:")
-    if st.button("💬 ਸਵਾਲ ਭੇਜੋ") and text_q:
+    if st.button("💬 ਟਾਈਪ ਕੀਤੇ ਸਵਾਲ ਦਾ ਜਵਾਬ ਲਓ") and text_q:
         try:
-            st.info(ask_gemini_cached(f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। ਸਪੱਸ਼ਟ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ: {text_q}"))
+            reply_t = ask_gemini_cached(f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। ਸਪੱਸ਼ਟ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ: {text_q}")
+            st.info(reply_t)
+            st.audio(make_punjabi_audio(reply_t), format="audio/mp3", autoplay=True)
         except Exception as e:
             st.error(f"ਐਰਰ: {e}")
