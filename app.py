@@ -180,23 +180,32 @@ with tab4:
             try:
                 client = get_ai_client()
                 audio_bytes = audio_val.read()
-                voice_instruction = (
-                    f"ਤੁਸੀਂ ਭਾਰਤੀ ਖੇਤੀਬਾੜੀ ਮਾਹਿਰ ਹੋ। ਇਸ ਆਡੀਓ ਵਿੱਚ ਕਿਸਾਨ ਨੇ {reply_lang_name} ਭਾਸ਼ਾ ਵਿੱਚ ਖੇਤੀਬਾੜੀ ਬਾਰੇ ਸਵਾਲ ਪੁੱਛਿਆ ਹੈ। "
-                    f"ਪਹਿਲਾਂ ਆਡੀਓ ਦੇ ਪੰਜਾਬੀ/ਹਿੰਦੀ ਉਚਾਰਨ ਨੂੰ ਧਿਆਨ ਨਾਲ ਸਮਝੋ। "
-                    f"ਜਵਾਬ ਵਿੱਚ ਕਿਸਾਨ ਦਾ ਸਵਾਲ ਬਿਲਕੁਲ ਨਾ ਲਿਖੋ ਅਤੇ ਨਾ ਦੁਹਰਾਓ। "
-                    f"ਸਿੱਧਾ 3-4 ਛੋਟੇ, ਸਰਲ ਅਤੇ ਸਟੀਕ ਵਾਕਾਂ ਵਿੱਚ ਸਿਰਫ਼ {reply_lang_name} ਭਾਸ਼ਾ ਵਿੱਚ ਸਹੀ ਖੇਤੀਬਾੜੀ ਜਵਾਬ ਦਿਓ।"
-                )
-                with st.spinner("AI ਤੁਹਾਡੀ ਆਵਾਜ਼ ਧਿਆਨ ਨਾਲ ਸੁਣ ਰਿਹਾ ਹੈ..."):
-                    res = client.models.generate_content(
+                with st.spinner("AI ਤੁਹਾਡੀ ਆਵਾਜ਼ ਸੁਣ ਕੇ ਜਵਾਬ ਤਿਆਰ ਕਰ ਰਿਹਾ ਹੈ..."):
+                    # ਕਦਮ 1: ਆਵਾਜ਼ ਵਿੱਚੋਂ ਸਵਾਲ ਪਛਾਣਨਾ
+                    transcribe_res = client.models.generate_content(
                         model="gemini-3.5-flash-lite",
                         contents=[
                             types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"),
-                            voice_instruction
+                            f"ਇਸ ਆਡੀਓ ਵਿੱਚ ਬੋਲੇ ਗਏ ਸਵਾਲ ਨੂੰ ਸਿਰਫ਼ {reply_lang_name} ਲਿਪੀ ਵਿੱਚ ਲਿਖੋ। ਹੋਰ ਕੁਝ ਨਾ ਲਿਖੋ।"
                         ],
-                        config=types.GenerateContentConfig(temperature=0.2)
+                        config=types.GenerateContentConfig(temperature=0.1)
                     )
-                    st.success(res.text)
-                    st.audio(make_voice_audio(res.text, voice_lang), format="audio/mp3", autoplay=True)
+                    heard_question = transcribe_res.text.strip()
+                    st.write(f"**🗣️ ਤੁਹਾਡਾ ਸਵਾਲ:** {heard_question}")
+
+                    # ਕਦਮ 2: ਪਛਾਣੇ ਗਏ ਸਵਾਲ ਦਾ ਸਿੱਧਾ ਜਵਾਬ ਦੇਣਾ
+                    answer_prompt = (
+                        f"ਤੁਸੀਂ ਭਾਰਤੀ ਖੇਤੀਬਾੜੀ ਮਾਹਿਰ ਹੋ। ਕਿਸਾਨ ਨੇ ਇਹ ਸਵਾਲ ਪੁੱਛਿਆ ਹੈ: '{heard_question}'। "
+                        f"ਇਸ ਸਵਾਲ ਦਾ ਸਿੱਧਾ, ਸਹੀ ਅਤੇ ਸਰਲ ਜਵਾਬ 3-4 ਛੋਟੇ ਵਾਕਾਂ ਵਿੱਚ ਸਿਰਫ਼ {reply_lang_name} ਭਾਸ਼ਾ ਵਿੱਚ ਦਿਓ। ਸਵਾਲ ਵਾਪਸ ਨਾ ਲਿਖੋ।"
+                    )
+                    ans_res = client.models.generate_content(
+                        model="gemini-3.5-flash-lite",
+                        contents=answer_prompt,
+                        config=types.GenerateContentConfig(temperature=0.3)
+                    )
+                    final_answer = ans_res.text.strip()
+                    st.success(final_answer)
+                    st.audio(make_voice_audio(final_answer, voice_lang), format="audio/mp3", autoplay=True)
             except Exception as e:
                 st.error(f"ਆਵਾਜ਼ ਪੜ੍ਹਨ ਵਿੱਚ ਐਰਰ: {e}")
 
@@ -211,4 +220,5 @@ with tab4:
             st.audio(make_voice_audio(reply_t, voice_lang), format="audio/mp3", autoplay=True)
         except Exception as e:
             st.error(f"ਐਰਰ: {e}")
+
 
