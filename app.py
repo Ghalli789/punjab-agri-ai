@@ -28,7 +28,7 @@ with tab1:
 
     if st.button("🔍 ਮੌਸਮ ਅਤੇ ਖੇਤੀ ਰਿਪੋਰਟ ਦੇਖੋ") or city_name:
         try:
-            # 1. ਸ਼ਹਿਰ ਦੇ ਕੋਆਰਡੀਨੇਟਸ (Latitude/Longitude) ਲੱਭਣਾ
+                        # 1. ਸ਼ਹਿਰ ਦੇ ਕੋਆਰਡੀਨੇਟਸ (Latitude/Longitude) ਲੱਭਣਾ
             geo_url = f"https://open-meteo.com{city_name}&count=1&language=en&format=json"
             geo_res = requests.get(geo_url).json()
 
@@ -43,6 +43,8 @@ with tab1:
                     "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation"
                     "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
                     "&timezone=auto&forecast_days=5"
+                )
+
                 )
                 w_res = requests.get(weather_url).json()
                 curr = w_res["current"]
