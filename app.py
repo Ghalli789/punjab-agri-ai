@@ -30,15 +30,17 @@ with tab1:
     city_name = st.text_input("ਸ਼ਹਿਰ ਦਾ ਨਾਮ (ਅੰਗਰੇਜ਼ੀ ਵਿੱਚ):", value="Ludhiana")
     if st.button("🔍 ਮੌਸਮ ਦੇਖੋ") or city_name:
         try:
-            geo_url = "https://geocoding-api." + "open-meteo.com" + "/v1/search"
+            slash = chr(47)
+            geo_url = f"https:{slash}{slash}https://open-meteo.com{slash}v1{slash}search"
+            geo_params = {"name": city_name.strip(), "count": 1, "language": "en", "format": "json"}
+            geo_res = requests.get(geo_url, params=geo_params, timeout=10).json()
 
-            geo_res = requests.get(geo_url, params={"name": city_name.strip(), "count": 1, "language": "en", "format": "json"}, timeout=10).json()
             if geo_res.get("results"):
                 loc = geo_res["results"][0]
                 lat, lon = loc["latitude"], loc["longitude"]
                 full_place = f"{loc['name']}, {loc.get('admin1', '')}"
-               w_url = "https://api." + "open-meteo.com" + "/v1/forecast"
 
+                w_url = f"https:{slash}{slash}https://open-meteo.com{slash}v1{slash}forecast"
                 w_params = {
                     "latitude": lat,
                     "longitude": lon,
@@ -49,13 +51,22 @@ with tab1:
                 }
                 w_res = requests.get(w_url, params=w_params, timeout=10).json()
                 curr, daily = w_res["current"], w_res["daily"]
+
                 st.success(f"📍 ਸਥਾਨ: **{full_place}**")
                 c1, c2, c3, c4 = st.columns(4)
                 c1.metric("🌡️ ਤਾਪਮਾਨ", f"{curr['temperature_2m']} °C")
                 c2.metric("💧 ਨਮੀ", f"{curr['relative_humidity_2m']} %")
                 c3.metric("💨 ਹਵਾ", f"{curr['wind_speed_10m']} km/h")
                 c4.metric("🌧️ ਮੀਂਹ", f"{curr['precipitation']} mm")
-                f_list = [{"ਤਾਰੀਖ਼": daily["time"][i], "ਵੱਧ ਤਾਪਮਾਨ": daily["temperature_2m_max"][i], "ਘੱਟ ਤਾਪਮਾਨ": daily["temperature_2m_min"][i], "ਮੀਂਹ (%)": f"{daily['precipitation_probability_max'][i]}%"} for i in range(len(daily["time"]))]
+
+                f_list = []
+                for i in range(len(daily["time"])):
+                    f_list.append({
+                        "ਤਾਰੀਖ਼": daily["time"][i],
+                        "ਵੱਧ ਤਾਪਮਾਨ": daily["temperature_2m_max"][i],
+                        "ਘੱਟ ਤਾਪਮਾਨ": daily["temperature_2m_min"][i],
+                        "ਮੀਂਹ (%)": f"{daily['precipitation_probability_max'][i]}%"
+                    })
                 st.table(f_list)
             else:
                 st.error("❌ ਸ਼ਹਿਰ ਨਹੀਂ ਮਿਲਿਆ।")
@@ -72,7 +83,8 @@ with tab2:
         if st.button("🔬 ਜਾਂਚ ਕਰੋ"):
             try:
                 client = genai.Client(api_key=get_secret("GEMINI_API_KEY"))
-                res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=[img, f"ਤੁਸੀਂ ਖੇਤੀਬਾੜੀ ਵਿਗਿਆਨੀ ਹੋ। ਫੋਟੋ ਦੇਖ ਕੇ ਪੰਜਾਬੀ ਵਿੱਚ ਫ਼ਸਲ, ਬਿਮਾਰੀ ਅਤੇ ਇਲਾਜ ਦੱਸੋ। {extra_note}"])
+                prompt_img = f"ਤੁਸੀਂ ਖੇਤੀਬਾੜੀ ਵਿਗਿਆਨੀ ਹੋ। ਫੋਟੋ ਦੇਖ ਕੇ ਪੰਜਾਬੀ ਵਿੱਚ ਫ਼ਸਲ, ਬਿਮਾਰੀ ਅਤੇ ਇਲਾਜ ਦੱਸੋ। {extra_note}"
+                res = client.models.generate_content(model="gemini-3.5-flash-lite", contents=[img, prompt_img])
                 st.info(res.text)
             except Exception as e:
                 st.error(f"ਐਰਰ: {e}")
@@ -80,8 +92,15 @@ with tab2:
 with tab3:
     st.subheader("🏪 ਪੰਜਾਬ ਦੀਆਂ ਮੰਡੀਆਂ ਦੇ ਭਾਅ ਅਤੇ AI ਜਾਣਕਾਰੀ")
     col1, col2 = st.columns(2)
-    mandi_city = col1.selectbox("ਮੰਡੀ ਚੁਣੋ:", ["ਲੁਧਿਆਣਾ (Ludhiana)", "ਖੰਨਾ (Khanna)", "ਅੰਮ੍ਰਿਤਸਰ (Amritsar)", "ਬਠਿੰਡਾ (Bathinda)", "ਪਟਿਆਲਾ (Patiala)", "ਜਲੰਧਰ (Jalandhar)", "ਮੋਗਾ (Moga)", "ਸੰਗਰੂਰ (Sangrur)"])
-    crop_name = col2.selectbox("ਫ਼ਸਲ ਚੁਣੋ:", ["ਕਣਕ (Wheat)", "ਝੋਨਾ / ਬਾਸਮਤੀ (Paddy/Basmati)", "ਸਰ੍ਹੋਂ (Mustard)", "ਨਰਮਾ / ਕਪਾਹ (Cotton)", "ਮੱਕੀ (Maize)", "ਆਲੂ (Potato)", "ਪਿਆਜ਼ (Onion)"])
+    mandi_city = col1.selectbox("ਮੰਡੀ ਚੁਣੋ:", [
+        "ਲੁਧਿਆਣਾ (Ludhiana)", "ਖੰਨਾ (Khanna)", "ਅੰਮ੍ਰਿਤਸਰ (Amritsar)",
+        "ਬਠਿੰਡਾ (Bathinda)", "ਪਟਿਆਲਾ (Patiala)", "ਜਲੰਧਰ (Jalandhar)",
+        "ਮੋਗਾ (Moga)", "ਸੰਗਰੂਰ (Sangrur)"
+    ])
+    crop_name = col2.selectbox("ਫ਼ਸਲ ਚੁਣੋ:", [
+        "ਕਣਕ (Wheat)", "ਝੋਨਾ / ਬਾਸਮਤੀ (Paddy/Basmati)", "ਸਰ੍ਹੋਂ (Mustard)",
+        "ਨਰਮਾ / ਕਪਾਹ (Cotton)", "ਮੱਕੀ (Maize)", "ਆਲੂ (Potato)", "ਪਿਆਜ਼ (Onion)"
+    ])
     if st.button("📊 ਮੰਡੀ ਭਾਅ ਅਤੇ ਸਲਾਹ ਦੇਖੋ"):
         try:
             client = genai.Client(api_key=get_secret("GEMINI_API_KEY"))
@@ -116,7 +135,10 @@ with tab4:
     if st.button("💬 ਸਵਾਲ ਭੇਜੋ") and text_q:
         try:
             client = genai.Client(api_key=get_secret("GEMINI_API_KEY"))
-            ans = client.models.generate_content(model="gemini-3.5-flash-lite", contents=f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। ਸਪੱਸ਼ਟ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ: {text_q}")
+            ans = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=f"ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। ਸਪੱਸ਼ਟ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ: {text_q}"
+            )
             st.info(ans.text)
         except Exception as e:
             st.error(f"ਐਰਰ: {e}")
