@@ -175,18 +175,36 @@ with tab4:
             try:
                 client = get_ai_client()
                 audio_bytes = audio_val.read()
-                with st.spinner("AI ਤੁਹਾਡੀ ਆਵਾਜ਼ ਸੁਣ ਕੇ ਜਵਾਬ ਤਿਆਰ ਕਰ ਰਿਹਾ ਹੈ..."):
+                voice_instruction = (
+                    f"ਇਸ ਆਡੀਓ ਵਿੱਚ ਕਿਸਾਨ ਨੇ {reply_lang_name} ਵਿੱਚ ਖੇਤੀਬਾੜੀ ਨਾਲ ਜੁੜਿਆ ਸਵਾਲ ਪੁੱਛਿਆ ਹੈ। "
+                    f"ਆਡੀਓ ਨੂੰ ਬਹੁਤ ਧਿਆਨ ਨਾਲ ਸੁਣੋ। ਯੂਜ਼ਰ ਦਾ ਸਵਾਲ ਬਿਲਕੁਲ ਨਾ ਦੁਹਰਾਓ ਅਤੇ ਨਾ ਹੀ ਲਿਖੋ। "
+                    f"ਸਿੱਧਾ ਸਹੀ, ਸਪੱਸ਼ਟ ਅਤੇ ਛੋਟੇ ਵਾਕਾਂ ਵਿੱਚ ਸਿਰਫ਼ {reply_lang_name} ਭਾਸ਼ਾ ਵਿੱਚ ਸਟੀਕ ਖੇਤੀਬਾੜੀ ਜਵਾਬ ਦਿਓ।"
+                )
+                with st.spinner("AI ਤੁਹਾਡੀ ਆਵਾਜ਼ ਧਿਆਨ ਨਾਲ ਸੁਣ ਰਿਹਾ ਹੈ..."):
                     res = client.models.generate_content(
-                        model="gemini-3.5-flash-lite",
+                        model="gemini-2.5-flash",
                         contents=[
                             types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"),
-                            f"ਕਿਸਾਨ ਨੇ ਇਹ ਸਵਾਲ ਪੁੱਛਿਆ ਹੈ। ਸਪੱਸ਼ਟ, ਸਰਲ ਅਤੇ ਛੋਟੇ ਵਾਕਾਂ ਵਿੱਚ {reply_lang_name} ਭਾਸ਼ਾ ਵਿੱਚ ਖੇਤੀਬਾੜੀ ਸਲਾਹ ਦਿਓ।"
+                            voice_instruction
                         ]
                     )
                     st.success(res.text)
                     st.audio(make_voice_audio(res.text, voice_lang), format="audio/mp3", autoplay=True)
             except Exception as e:
                 st.error(f"ਆਵਾਜ਼ ਪੜ੍ਹਨ ਵਿੱਚ ਐਰਰ: {e}")
+
+    st.divider()
+    text_q = st.text_input("ਜਾਂ ਇੱਥੇ ਟਾਈਪ ਕਰਕੇ ਪੁੱਛੋ:")
+    if st.button("💬 ਟਾਈਪ ਕੀਤੇ ਸਵਾਲ ਦਾ ਜਵਾਬ ਲਓ") and text_q:
+        try:
+            reply_t = ask_gemini_cached(
+                f"ਤੁਸੀਂ ਭਾਰਤੀ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। ਸਵਾਲ ਦੁਹਰਾਏ ਬਿਨਾਂ ਸਿੱਧਾ ਸਪੱਸ਼ਟ {reply_lang_name} ਭਾਸ਼ਾ ਵਿੱਚ ਜਵਾਬ ਦਿਓ: {text_q}"
+            )
+            st.info(reply_t)
+            st.audio(make_voice_audio(reply_t, voice_lang), format="audio/mp3", autoplay=True)
+        except Exception as e:
+            st.error(f"ਐਰਰ: {e}")
+
 
     st.divider()
     text_q = st.text_input("ਜਾਂ ਇੱਥੇ ਟਾਈਪ ਕਰਕੇ ਪੁੱਛੋ:")
