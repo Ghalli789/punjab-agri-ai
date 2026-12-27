@@ -30,13 +30,15 @@ with tab1:
     city_name = st.text_input("ਸ਼ਹਿਰ ਦਾ ਨਾਮ (ਅੰਗਰੇਜ਼ੀ ਵਿੱਚ):", value="Ludhiana")
     if st.button("🔍 ਮੌਸਮ ਦੇਖੋ") or city_name:
         try:
-            geo_url = "https://geocoding-api." + "https://open-meteo.com"
+            geo_url = "https://geocoding-api." + "open-meteo.com" + "/v1/search"
+
             geo_res = requests.get(geo_url, params={"name": city_name.strip(), "count": 1, "language": "en", "format": "json"}, timeout=10).json()
             if geo_res.get("results"):
                 loc = geo_res["results"][0]
                 lat, lon = loc["latitude"], loc["longitude"]
                 full_place = f"{loc['name']}, {loc.get('admin1', '')}"
-                w_url = "https://api." + "https://open-meteo.com"
+               w_url = "https://api." + "open-meteo.com" + "/v1/forecast"
+
                 w_params = {
                     "latitude": lat,
                     "longitude": lon,
