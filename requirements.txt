@@ -2,3 +2,4 @@ streamlit
 google-genai
 requests
 pillow
+python-dotenv
