@@ -31,7 +31,8 @@ with tab1:
     if st.button("🔍 ਮੌਸਮ ਦੇਖੋ") or city_name:
         try:
             slash = chr(47)
-            geo_url = "https://" + "https://open-meteo.com"
+                        geo_url = "https://open-meteo.com"
+
             geo_params = {"name": city_name.strip(), "count": 1, "language": "en", "format": "json"}
             geo_res = requests.get(geo_url, params=geo_params, timeout=10).json()
 
@@ -40,7 +41,8 @@ with tab1:
                 lat, lon = loc["latitude"], loc["longitude"]
                 full_place = f"{loc['name']}, {loc.get('admin1', '')}"
 
-                w_url = "https://" + "https://open-meteo.com"
+                                w_url = "https://open-meteo.com"
+
                 w_params = {
                     "latitude": lat,
                     "longitude": lon,
