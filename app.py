@@ -26,16 +26,25 @@ with tab1:
 
     if st.button("🔍 ਮੌਸਮ ਅਤੇ ਖੇਤੀ ਰਿਪੋਰਟ ਦੇਖੋ") or city_name:
         try:
-            geo_url = f"https://open-meteo.com{city_name}&count=1&language=en&format=json"
-            geo_res = requests.get(geo_url).json()
+                        geo_base = "https://" + "https://open-meteo.com" + "/v1/search"
+            geo_res = requests.get(geo_base, params={"name": city_name, "count": 1, "language": "en", "format": "json"}).json()
 
             if geo_res.get("results"):
                 loc = geo_res["results"][0]
                 lat, lon = loc["latitude"], loc["longitude"]
                 full_place = f"{loc['name']}, {loc.get('admin1', '')}, {loc.get('country', '')}"
 
-                weather_url = f"https://open-meteo.com{lat}&longitude={lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=5"
-                w_res = requests.get(weather_url).json()
+                weather_base = "https://" + "https://open-meteo.com" + "/v1/forecast"
+                w_params = {
+                    "latitude": lat,
+                    "longitude": lon,
+                    "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation",
+                    "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+                    "timezone": "auto",
+                    "forecast_days": 5
+                }
+                w_res = requests.get(weather_base, params=w_params).json()
+
                 curr = w_res["current"]
                 daily = w_res["daily"]
 
