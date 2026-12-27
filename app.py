@@ -4,6 +4,7 @@ import streamlit as st
 from PIL import Image
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 
 load_dotenv(override=True)
 
@@ -16,12 +17,13 @@ def get_secret(key_name):
     return os.getenv(key_name, "").strip()
 
 st.set_page_config(page_title="ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਤੇ ਮੌਸਮ AI", page_icon="🌾", layout="wide")
-st.title("🌾 ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ, ਲਾਈਵ ਮੌਸਮ ਅਤੇ AI ਫ਼ਸਲ ਡਾਕਟਰ")
+st.title("🌾 ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ, ਲਾਈਵ ਮੌਸਮ, ਮੰਡੀ ਭਾਅ ਅਤੇ AI ਡਾਕਟਰ")
 
-tab1, tab2, tab3 = st.tabs([
+tab1, tab2, tab3, tab4 = st.tabs([
     "🌦️ ਲਾਈਵ ਮੌਸਮ ਅਤੇ ਖੇਤੀ ਸਲਾਹ",
-    "🌿 ਫੋਟੋ ਤੋਂ ਫ਼ਸਲ ਦੀ ਬਿਮਾਰੀ ਪਛਾਣੋ",
-    "💬 ਪੰਜਾਬੀ ਖੇਤੀਬਾੜੀ AI ਸਹਾਇਕ"
+    "🌿 ਫੋਟੋ ਤੋਂ ਬਿਮਾਰੀ ਪਛਾਣੋ",
+    "🎙️ ਬੋਲ ਕੇ ਜਾਂ ਲਿਖ ਕੇ ਪੁੱਛੋ (AI ਚੈਟ)",
+    "🏪 ਪੰਜਾਬ ਮੰਡੀ ਭਾਅ (Mandi Rates)"
 ])
 
 # --- ਟੈਬ 1: ਲਾਈਵ ਮੌਸਮ ਅਤੇ ਖੇਤੀ ਸਲਾਹ ---
@@ -129,12 +131,43 @@ with tab2:
             except Exception as e:
                 st.error(f"ਫੋਟੋ ਜਾਂਚ ਵਿੱਚ ਸਮੱਸਿਆ ਆਈ: {e}")
 
-# --- ਟੈਬ 3: ਪੰਜਾਬੀ ਖੇਤੀਬਾੜੀ AI ਸਹਾਇਕ ---
+# --- ਟੈਬ 3: ਬੋਲ ਕੇ (Voice) ਜਾਂ ਲਿਖ ਕੇ ਖੇਤੀਬਾੜੀ ਸਵਾਲ ਪੁੱਛੋ ---
 with tab3:
-    st.subheader("💬 ਖੇਤੀਬਾੜੀ, ਖਾਦਾਂ, ਬੀਜਾਂ ਅਤੇ ਸਰਕਾਰੀ ਸਕੀਮਾਂ ਬਾਰੇ ਪੁੱਛੋ")
+    st.subheader("🎙️ ਪੰਜਾਬੀ ਵਿੱਚ ਬੋਲ ਕੇ ਜਾਂ ਲਿਖ ਕੇ ਸਵਾਲ ਪੁੱਛੋ")
     if "agri_chat" not in st.session_state:
         st.session_state.agri_chat = []
 
+    # 1. ਆਵਾਜ਼ ਰਿਕਾਰਡ ਕਰਨ ਵਾਲਾ ਮਾਈਕ ਬਟਨ
+    st.markdown("**🎤 ਮਾਈਕ ਦਬਾ ਕੇ ਆਪਣਾ ਸਵਾਲ ਪੰਜਾਬੀ ਵਿੱਚ ਬੋਲੋ:**")
+    audio_val = st.audio_input("ਆਵਾਜ਼ ਰਿਕਾਰਡ ਕਰੋ")
+
+    if audio_val is not None:
+        if st.button("📤 ਰਿਕਾਰਡ ਕੀਤੀ ਆਵਾਜ਼ AI ਨੂੰ ਭੇਜੋ"):
+            try:
+                api_key = get_secret("GEMINI_API_KEY")
+                client = genai.Client(api_key=api_key)
+                audio_bytes = audio_val.read()
+
+                voice_prompt = (
+                    "ਤੁਸੀਂ ਪੰਜਾਬ ਖੇਤੀਬਾੜੀ ਯੂਨੀਵਰਸਿਟੀ (PAU) ਦੇ ਪੱਧਰ ਦੇ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। "
+                    "ਇਸ ਆਡੀਓ ਵਿੱਚ ਕਿਸਾਨ ਦਾ ਪੰਜਾਬੀ ਸਵਾਲ ਸੁਣੋ, ਪਹਿਲਾਂ ਦੱਸੋ ਕਿ ਕਿਸਾਨ ਨੇ ਕੀ ਪੁੱਛਿਆ ਹੈ, "
+                    "ਅਤੇ ਫਿਰ ਉਸ ਦਾ ਸਪੱਸ਼ਟ, ਸਰਲ ਅਤੇ ਵਿਹਾਰਕ ਪੰਜਾਬੀ ਵਿੱਚ ਜਵਾਬ ਦਿਓ।"
+                )
+                with st.spinner("AI ਤੁਹਾਡੀ ਆਵਾਜ਼ ਸੁਣ ਕੇ ਜਵਾਬ ਤਿਆਰ ਕਰ ਰਿਹਾ ਹੈ..."):
+                    ans = client.models.generate_content(
+                        model="gemini-3.5-flash-lite",
+                        contents=[
+                            types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"),
+                            voice_prompt
+                        ]
+                    )
+                    st.session_state.agri_chat.append({"role": "user", "content": "🎙️ [ਆਵਾਜ਼ ਰਾਹੀਂ ਪੁੱਛਿਆ ਗਿਆ ਸਵਾਲ]"})
+                    st.session_state.agri_chat.append({"role": "assistant", "content": ans.text})
+                    st.rerun()
+            except Exception as e:
+                st.error(f"ਆਵਾਜ਼ ਸਮਝਣ ਵਿੱਚ ਸਮੱਸਿਆ ਆਈ: {e}")
+
+    st.divider()
     if st.button("🗑️ ਗੱਲਬਾਤ ਸਾਫ਼ ਕਰੋ"):
         st.session_state.agri_chat = []
         st.rerun()
@@ -143,7 +176,8 @@ with tab3:
         with st.chat_message(m["role"]):
             st.write(m["content"])
 
-    q = st.chat_input("ਆਪਣਾ ਖੇਤੀਬਾੜੀ ਸਵਾਲ ਪੰਜਾਬੀ ਵਿੱਚ ਲਿਖੋ...")
+    # 2. ਲਿਖ ਕੇ ਸਵਾਲ ਪੁੱਛਣ ਵਾਲਾ ਬਾਕਸ
+    q = st.chat_input("ਜਾਂ ਆਪਣਾ ਖੇਤੀਬਾੜੀ ਸਵਾਲ ਇੱਥੇ ਲਿਖੋ...")
     if q:
         st.session_state.agri_chat.append({"role": "user", "content": q})
         with st.chat_message("user"):
@@ -161,3 +195,22 @@ with tab3:
                 st.session_state.agri_chat.append({"role": "assistant", "content": ans.text})
             except Exception as e:
                 st.error(f"ਸਮੱਸਿਆ ਆਈ: {e}")
+
+# --- ਟੈਬ 4: ਪੰਜਾਬ ਮੰਡੀ ਭਾਅ (Mandi Rates) ---
+with tab4:
+    st.subheader("🏪 ਪੰਜਾਬ ਦੀਆਂ ਮੰਡੀਆਂ ਦੇ ਤਾਜ਼ਾ ਭਾਅ (Mandi Rates)")
+    col_m1, col_m2 = st.columns(2)
+    mandi_city = col_m1.selectbox(
+        "ਮੰਡੀ ਚੁਣੋ:",
+        ["ਲੁਧਿਆਣਾ (Ludhiana)", "ਖੰਨਾ (Khanna)", "ਅੰਮ੍ਰਿਤਸਰ (Amritsar)", "ਬਠਿੰਡਾ (Bathinda)", "ਪਟਿਆਲਾ (Patiala)", "ਜਲੰਧਰ (Jalandhar)", "ਮੋਗਾ (Moga)", "ਸੰਗਰੂਰ (Sangrur)"]
+    )
+    crop_name = col_m2.selectbox(
+        "ਫ਼ਸਲ / ਜਿਣਸ ਚੁਣੋ:",
+        ["ਕਣਕ (Wheat)", "ਝੋਨਾ / ਬਾਸਮਤੀ (Paddy / Basmati)", "ਸਰ੍ਹੋਂ (Mustard)", "ਨਰਮਾ / ਕਪਾਹ (Cotton)", "ਮੱਕੀ (Maize)", "ਆਲੂ (Potato)", "ਪਿਆਜ਼ (Onion)", "ਟਮਾਟਰ (Tomato)"]
+    )
+
+    if st.button("💰 ਤਾਜ਼ਾ ਮੰਡੀ ਭਾਅ ਅਤੇ ਰੁਝਾਨ ਦੇਖੋ"):
+        try:
+            api_key = get_secret("GEMINI_API_KEY")
+            client = genai.Client(api_key=api_key)
+            mandi_prompt = (
