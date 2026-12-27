@@ -207,14 +207,3 @@ with tab4:
         except Exception as e:
             st.error(f"ਐਰਰ: {e}")
 
-
-
-    st.divider()
-    text_q = st.text_input("ਜਾਂ ਇੱਥੇ ਟਾਈਪ ਕਰਕੇ ਪੁੱਛੋ:")
-    if st.button("💬 ਟਾਈਪ ਕੀਤੇ ਸਵਾਲ ਦਾ ਜਵਾਬ ਲਓ") and text_q:
-        try:
-            reply_t = ask_gemini_cached(f"ਤੁਸੀਂ ਭਾਰਤੀ ਖੇਤੀਬਾੜੀ ਸਲਾਹਕਾਰ ਹੋ। ਸਪੱਸ਼ਟ {reply_lang_name} ਭਾਸ਼ਾ ਵਿੱਚ ਜਵਾਬ ਦਿਓ: {text_q}")
-            st.info(reply_t)
-            st.audio(make_voice_audio(reply_t, voice_lang), format="audio/mp3", autoplay=True)
-        except Exception as e:
-            st.error(f"ਐਰਰ: {e}")
